@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { api, setAuthToken, getAuthToken } from "../lib/api";
+import { api, setAuthToken, getAuthToken, API_BASE_URL } from "../lib/api";
 
 const AuthContext = createContext(null);
 
@@ -9,7 +9,20 @@ export const AuthProvider = ({ children }) => {
 
   const fetchUserProfile = useCallback(async () => {
     try {
-      const token = getAuthToken();
+      let token = getAuthToken();
+      if (!token) {
+        // Attempt silent token refresh via httpOnly refresh cookie
+        try {
+          const refreshData = await api.post("/auth/refresh", {});
+          if (refreshData?.access_token) {
+            setAuthToken(refreshData.access_token);
+            token = refreshData.access_token;
+          }
+        } catch {
+          // No active refresh session or server unavailable
+        }
+      }
+
       if (!token) {
         setUser(null);
         setLoading(false);

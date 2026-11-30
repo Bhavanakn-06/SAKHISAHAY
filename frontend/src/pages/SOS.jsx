@@ -30,13 +30,6 @@ const ArrowLeftIcon = () => (
   </svg>
 );
 
-const BellIcon = () => (
-  <svg {...svgBase} width="24" height="24">
-    <path d="M6 9a6 6 0 0112 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
-    <path d="M10 20a2 2 0 004 0" />
-  </svg>
-);
-
 const UsersIcon = () => (
   <svg {...svgBase} width="24" height="24">
     <circle cx="9" cy="8" r="3.5" />
@@ -76,19 +69,33 @@ const CheckIcon = () => (
   </svg>
 );
 
+const AlertTriangleIcon = () => (
+  <svg {...svgBase} width="24" height="24" stroke="#E65100">
+    <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+);
+
+const PhoneCallIcon = () => (
+  <svg {...svgBase} width="18" height="18">
+    <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" />
+  </svg>
+);
+
 const MESSAGE_PREVIEW =
-  "I need urgent assistance. Please contact me immediately. My location has been sent.";
+  "🚨 EMERGENCY SOS - SAKHI SAHAYA 🚨\n[Your Name] is in danger and needs your urgent assistance!\nMessage: I need urgent assistance. Please contact or reach me immediately.\nGPS Location: [Google Maps Link or Unavailable]\nTime: [Current Timestamp]\nEmergency Services: Call 112 directly";
 
 const getLocationErrorMessage = (error) => {
   switch (error.code) {
     case 1:
-      return "Location permission was denied. You can allow location access in your browser settings.";
+      return "Location permission denied. Emergency alerts will still be sent without GPS coordinates.";
     case 2:
-      return "Your location is currently unavailable. Please check your device settings.";
+      return "GPS signal unavailable. Emergency alerts will still be sent without GPS coordinates.";
     case 3:
-      return "Getting your location took too long.";
+      return "Location acquisition timed out. Alert will be sent without coordinates.";
     default:
-      return "Unable to detect precise coordinates.";
+      return "Unable to detect precise coordinates. Alert will be sent without coordinates.";
   }
 };
 
@@ -96,13 +103,15 @@ const getLocationErrorMessage = (error) => {
 
 function SOS() {
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showNoContactsModal, setShowNoContactsModal] = useState(false);
   const [activeAlert, setActiveAlert] = useState(null);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isTriggering, setIsTriggering] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [serverError, setServerError] = useState("");
-  const [customAlertEmail, setCustomAlertEmail] = useState("damruthakalyani@gmail.com");
+  const [successNotice, setSuccessNotice] = useState("");
 
   const [locationStatus, setLocationStatus] = useState("idle"); // idle | loading | success | error
   const [coordinates, setCoordinates] = useState(null);
@@ -121,14 +130,21 @@ function SOS() {
         ]);
 
         if (contactsRes.status === "fulfilled") {
-          const list = Array.isArray(contactsRes.value) ? contactsRes.value : (contactsRes.value?.items || []);
+          const list = Array.isArray(contactsRes.value)
+            ? contactsRes.value
+            : contactsRes.value?.items || [];
           setContacts(list);
         }
+
         if (activeRes.status === "fulfilled" && activeRes.value) {
-          setActiveAlert(activeRes.value);
+          const alertObj =
+            activeRes.value.sos ||
+            (activeRes.value.has_active_sos ? activeRes.value.sos : null) ||
+            (activeRes.value.id ? activeRes.value : null);
+          setActiveAlert(alertObj);
         }
       } catch (err) {
-        setServerError("Failed to initialize SOS status: " + err.message);
+        setServerError("Failed to initialize SOS status: " + (err.message || String(err)));
       } finally {
         setLoading(false);
       }
@@ -139,23 +155,32 @@ function SOS() {
 
   /* Dialog keyboard handling: focus Cancel on open, close on Escape. */
   useEffect(() => {
-    if (!showConfirm) return undefined;
+    if (!showConfirm && !showNoContactsModal) return undefined;
     cancelButtonRef.current?.focus();
 
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         setShowConfirm(false);
+        setShowNoContactsModal(false);
         sosButtonRef.current?.focus();
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showConfirm]);
+  }, [showConfirm, showNoContactsModal]);
 
   const openConfirm = () => {
     setServerError("");
-    // Attempt background geolocation detection before confirmation
+    setSuccessNotice("");
+
+    // Guard: Require at least one emergency contact
+    if (contacts.length === 0) {
+      setShowNoContactsModal(true);
+      return;
+    }
+
+    // Attempt background geolocation detection if not already acquired
     if ("geolocation" in navigator && !coordinates) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -165,8 +190,12 @@ function SOS() {
             accuracy: pos.coords.accuracy,
           });
           setLocationStatus("success");
+          setLocationError("");
         },
-        () => {},
+        (err) => {
+          setLocationStatus("error");
+          setLocationError(getLocationErrorMessage(err));
+        },
         { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
       );
     }
@@ -181,6 +210,7 @@ function SOS() {
   const handleTriggerSOS = async () => {
     setIsTriggering(true);
     setServerError("");
+    setSuccessNotice("");
 
     const payload = {
       coordinates: coordinates
@@ -190,15 +220,14 @@ function SOS() {
             accuracy: coordinates.accuracy,
           }
         : null,
-      address: null,
       notes: "Emergency SOS triggered by user from web app.",
-      recipient_email: customAlertEmail.trim() || undefined,
     };
 
     try {
       const alert = await api.post("/sos/trigger", payload);
       setActiveAlert(alert);
       setShowConfirm(false);
+      setSuccessNotice("Emergency alert successfully dispatched to your saved emergency contacts.");
     } catch (err) {
       setServerError(err.message || "Failed to trigger emergency SOS alert.");
     } finally {
@@ -206,19 +235,37 @@ function SOS() {
     }
   };
 
+  const handleRetryFailed = async () => {
+    if (!activeAlert) return;
+    setIsRetrying(true);
+    setServerError("");
+    setSuccessNotice("");
+
+    try {
+      const updated = await api.post("/sos/retry-failed", { alert_id: activeAlert.id });
+      setActiveAlert(updated);
+      setSuccessNotice("Retried failed alerts. Contacts who already received alerts were not duplicated.");
+    } catch (err) {
+      setServerError(err.message || "Failed to retry alerts.");
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
   const handleResolveSOS = async () => {
     if (!activeAlert) return;
     setIsResolving(true);
     setServerError("");
+    setSuccessNotice("");
 
     try {
       await api.post("/sos/resolve", {
-        alert_id: activeAlert.id,
         resolution_notes: "Alert resolved safely by user.",
       });
       setActiveAlert(null);
       setCoordinates(null);
       setLocationStatus("idle");
+      setSuccessNotice("Emergency alert resolved. You are marked as safe.");
     } catch (err) {
       setServerError(err.message || "Failed to resolve SOS alert.");
     } finally {
@@ -229,7 +276,7 @@ function SOS() {
   const requestLocation = () => {
     if (!("geolocation" in navigator)) {
       setLocationStatus("error");
-      setLocationError("Your browser does not support the Geolocation API.");
+      setLocationError("Your browser does not support Geolocation.");
       return;
     }
 
@@ -254,6 +301,10 @@ function SOS() {
     );
   };
 
+  const hasFailedContacts = activeAlert?.contacts_notified?.some(
+    (c) => (c.dispatch_status || "").toUpperCase() === "FAILED"
+  );
+
   return (
     <div className="sos-page">
       <header className="sos-header">
@@ -272,7 +323,7 @@ function SOS() {
       </header>
 
       <main className="sos-main">
-        {/* Real emergency notice */}
+        {/* National emergency 112 notice */}
         <div className="sos-notice" role="note">
           <span className="sos-notice-icon">
             <InfoIcon />
@@ -286,6 +337,24 @@ function SOS() {
           </p>
         </div>
 
+        {/* Missing emergency contacts warning banner */}
+        {!loading && contacts.length === 0 && (
+          <div className="sos-no-contacts-banner" role="alert">
+            <AlertTriangleIcon />
+            <div>
+              <strong>No Emergency Contacts Saved!</strong>
+              <p>
+                You must add at least one trusted emergency contact so Sakhi Sahaya can dispatch
+                emergency SMS alerts when you press SOS.
+              </p>
+              <Link to="/emergency-contacts" className="sos-btn-add-contacts">
+                Add Emergency Contacts Now →
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Server error banner */}
         {serverError && (
           <div
             className="sos-notice"
@@ -301,14 +370,30 @@ function SOS() {
           </div>
         )}
 
-        {/* Emergency SOS section */}
+        {/* Success notice */}
+        {successNotice && (
+          <div
+            className="sos-notice"
+            role="status"
+            style={{
+              backgroundColor: "#E8F5E9",
+              borderColor: "#A5D6A7",
+              color: "#2E7D32",
+              marginBottom: "1rem",
+            }}
+          >
+            <strong>✓</strong> {successNotice}
+          </div>
+        )}
+
+        {/* Emergency SOS trigger hero section */}
         <section className="sos-hero" aria-labelledby="sos-title">
           <h1 id="sos-title" className="sos-title">
             Emergency SOS Assistance
           </h1>
           <p className="sos-lead">
-            Pressing the SOS button instantly records an emergency alert, captures your location,
-            and notifies all your registered emergency contacts.
+            Pressing the SOS button instantly records an emergency alert, captures your location (if
+            allowed), and dispatches emergency SMS alerts to all your registered trusted contacts.
           </p>
 
           <div className="sos-button-wrap">
@@ -320,7 +405,11 @@ function SOS() {
               disabled={Boolean(activeAlert) || isTriggering}
               aria-haspopup="dialog"
               aria-label="SOS emergency button. Opens confirmation dialog."
-              style={activeAlert ? { backgroundColor: "#B71C1C", animation: "pulse 1.5s infinite" } : {}}
+              style={
+                activeAlert
+                  ? { backgroundColor: "#B71C1C", animation: "pulse 1.5s infinite" }
+                  : {}
+              }
             >
               <span className="sos-button-text">
                 {activeAlert ? "ACTIVE" : isTriggering ? "SENDING" : "SOS"}
@@ -333,14 +422,14 @@ function SOS() {
 
           <p className="sos-demo-note" style={{ color: activeAlert ? "#C62828" : "#666" }}>
             {activeAlert
-              ? "SOS alert is active! Your emergency contacts have been notified."
+              ? "Emergency SOS alert is ACTIVE! Your emergency contacts have been notified."
               : contacts.length === 0
-              ? "Warning: You haven't added any emergency contacts yet. Please add contacts from the Dashboard."
-              : `${contacts.length} emergency contact(s) ready to be alerted.`}
+              ? "Warning: No emergency contacts saved yet. Please register your contacts."
+              : `${contacts.length} emergency contact(s) ready to receive emergency broadcast.`}
           </p>
         </section>
 
-        {/* SOS active status */}
+        {/* Active alert status banner */}
         {activeAlert && (
           <section
             className="sos-status"
@@ -353,17 +442,29 @@ function SOS() {
               <CheckIcon />
             </span>
             <div className="sos-status-body">
-              <h2 id="sos-status-title" className="sos-status-title" style={{ color: "#B71C1C" }}>
+              <h2
+                id="sos-status-title"
+                className="sos-status-title"
+                style={{ color: "#B71C1C" }}
+              >
                 Emergency SOS Alert is Active!
               </h2>
               <p>
-                Triggered at {new Date(activeAlert.triggered_at).toLocaleTimeString()}.{" "}
-                <strong>{activeAlert.contacts_notified}</strong> emergency contacts were dispatched notifications.
+                Triggered at {new Date(activeAlert.triggered_at).toLocaleTimeString()}. Dispatched
+                via <strong>{activeAlert.sms_provider || "SMS Gateway"}</strong>.
               </p>
               {activeAlert.location && (
                 <p style={{ fontSize: "0.85rem", color: "#666" }}>
-                  Dispatched coordinates: {activeAlert.location.latitude.toFixed(6)},{" "}
-                  {activeAlert.location.longitude.toFixed(6)}
+                  Dispatched coordinates: {activeAlert.location.latitude?.toFixed(6)},{" "}
+                  {activeAlert.location.longitude?.toFixed(6)}{" "}
+                  <a
+                    href={`https://maps.google.com/?q=${activeAlert.location.latitude},${activeAlert.location.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "#D32F2F", textDecoration: "underline", marginLeft: "4px" }}
+                  >
+                    View on Google Maps
+                  </a>
                 </p>
               )}
             </div>
@@ -372,33 +473,102 @@ function SOS() {
               className="sos-btn sos-btn-secondary"
               onClick={handleResolveSOS}
               disabled={isResolving}
-              style={{ backgroundColor: "#2E7D32", color: "#fff", borderColor: "#2E7D32" }}
+              style={{
+                backgroundColor: "#2E7D32",
+                color: "#fff",
+                borderColor: "#2E7D32",
+                alignSelf: "center",
+              }}
             >
               {isResolving ? "Resolving..." : "Mark as Safe"}
             </button>
           </section>
         )}
 
-        <div className="sos-grid">
-          {/* Emergency contacts */}
+        {/* Per-contact delivery breakdown when alert is active */}
+        {activeAlert && activeAlert.contacts_notified && activeAlert.contacts_notified.length > 0 && (
+          <div className="sos-dispatch-card">
+            <h3>Emergency Alert Delivery Breakdown</h3>
+            <p className="sos-dispatch-summary">
+              Alert status for each registered contact:
+            </p>
+            <ul className="sos-contact-status-list">
+              {activeAlert.contacts_notified.map((c, idx) => {
+                const st = (c.dispatch_status || "SENT").toUpperCase();
+                const isDelivered = st === "DELIVERED";
+                const isSent = st === "SENT";
+                const isFailed = st === "FAILED";
+                const isSending = st === "SENDING" || st === "PENDING";
+                const itemClass = isFailed
+                  ? "sos-contact-status-item--failed"
+                  : isDelivered
+                  ? "sos-contact-status-item--delivered"
+                  : "sos-contact-status-item--sent";
+
+                return (
+                  <li key={c.contact_id || idx} className={`sos-contact-status-item ${itemClass}`}>
+                    <div className="sos-contact-info">
+                      <span className="sos-contact-name">{c.name}</span>
+                      <span className="sos-contact-phone">
+                        {c.phone} • {c.relationship}
+                      </span>
+                      {c.error_message && (
+                        <span className="sos-contact-error">Notice: {c.error_message}</span>
+                      )}
+                    </div>
+                    <span
+                      className={`sos-status-badge sos-status-badge--${st.toLowerCase()}`}
+                    >
+                      {isDelivered && "✓ Delivered"}
+                      {isSent && "✓ Sent"}
+                      {isSending && "⏳ Sending..."}
+                      {isFailed && "✕ Failed"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Retry button for failed messages without duplicate sends */}
+            {hasFailedContacts && (
+              <div className="sos-retry-bar">
+                <span style={{ fontSize: "0.85rem", color: "#C62828", fontWeight: 600 }}>
+                  ⚠️ One or more emergency contacts failed to receive the alert.
+                </span>
+                <button
+                  type="button"
+                  className="sos-btn-retry"
+                  onClick={handleRetryFailed}
+                  disabled={isRetrying}
+                >
+                  {isRetrying ? "Retrying failed alerts..." : "🔄 Retry Failed Messages Only"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="sos-grid" style={{ marginTop: "24px" }}>
+          {/* Registered emergency contacts */}
           <section className="sos-card" aria-labelledby="sos-contacts-title">
             <div className="sos-card-head">
               <span className="sos-card-icon">
                 <UsersIcon />
               </span>
               <h2 id="sos-contacts-title" className="sos-card-title">
-                Registered Contacts ({contacts.length})
+                Saved Contacts ({contacts.length})
               </h2>
             </div>
             <p className="sos-card-text">
-              These verified contacts will receive your emergency broadcast when SOS is triggered.
+              These verified emergency contacts will automatically receive your emergency SMS alert
+              when you trigger SOS.
             </p>
 
             {loading ? (
               <div className="sos-empty">Loading contacts...</div>
             ) : contacts.length === 0 ? (
               <div className="sos-empty">
-                No emergency contacts registered yet.{" "}
+                No emergency contacts saved yet.{" "}
                 <Link to="/emergency-contacts" style={{ color: "#E91E63", fontWeight: 600 }}>
                   Add contacts now
                 </Link>
@@ -409,7 +579,7 @@ function SOS() {
                   <li key={contact.id} className="sos-contact">
                     <span className="sos-contact-name">{contact.name}</span>
                     <span className="sos-contact-meta">
-                      {contact.relationship} • +91 {contact.phone || contact.phone_number}
+                      {contact.relationship} • {contact.phone || contact.phone_number}
                     </span>
                   </li>
                 ))}
@@ -428,7 +598,8 @@ function SOS() {
               </h2>
             </div>
             <p className="sos-card-text">
-              Your device's coordinates will be attached to the emergency dispatch so responders can locate you.
+              Your device coordinates are attached to the emergency dispatch so responders can
+              locate you. If permission is denied, alerts are still sent.
             </p>
 
             {locationStatus === "success" && coordinates ? (
@@ -449,7 +620,7 @@ function SOS() {
               <div className="sos-empty">Acquiring GPS fix...</div>
             ) : (
               <div className="sos-empty">
-                {locationError || "Location not acquired yet."}
+                {locationError || "Location not acquired yet. Click below to test or allow access."}
               </div>
             )}
 
@@ -471,25 +642,171 @@ function SOS() {
                 <MessageIcon />
               </span>
               <h2 id="sos-msg-title" className="sos-card-title">
-                Alert Message Template
+                SMS Message Template
               </h2>
             </div>
             <p className="sos-card-text">
-              This message will be dispatched alongside your real-time GPS location:
+              This standardized message is dispatched via SMS gateway to your emergency contacts:
             </p>
             <div className="sos-message-box">
-              <code>{MESSAGE_PREVIEW}</code>
+              <pre
+                style={{
+                  whiteSpace: "pre-wrap",
+                  fontFamily: "inherit",
+                  margin: 0,
+                  fontSize: "0.85rem",
+                  lineHeight: 1.5,
+                }}
+              >
+                {MESSAGE_PREVIEW}
+              </pre>
             </div>
           </section>
         </div>
       </main>
 
-      {/* Confirmation Dialog */}
+      {/* Confirmation Dialog with Cancel Option */}
       {showConfirm && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-title"
+          className="sos-dialog-overlay"
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0,0,0,0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "1rem",
+          }}
+        >
+          <div
+            className="sos-dialog"
+            style={{
+              backgroundColor: "#fff",
+              padding: "2rem",
+              borderRadius: "16px",
+              maxWidth: "480px",
+              width: "100%",
+              boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
+              textAlign: "center",
+            }}
+          >
+            <div style={{ fontSize: "2.5rem", marginBottom: "0.5rem" }}>🚨</div>
+            <h2
+              id="confirm-title"
+              style={{ color: "#B71C1C", marginBottom: "0.75rem", fontSize: "1.4rem" }}
+            >
+              Confirm Emergency Alert
+            </h2>
+            <p
+              style={{
+                color: "#555",
+                fontSize: "0.95rem",
+                lineHeight: 1.5,
+                marginBottom: "1rem",
+              }}
+            >
+              Are you sure you want to trigger an Emergency SOS Alert? This will immediately send an
+              emergency SMS alert to your <strong>{contacts.length}</strong> registered contact(s).
+            </p>
+
+            {/* Contact Recipients Summary */}
+            <div
+              style={{
+                textAlign: "left",
+                marginBottom: "1rem",
+                backgroundColor: "#F9F6FB",
+                padding: "0.75rem 1rem",
+                borderRadius: "10px",
+                border: "1px solid #E2D9E8",
+                fontSize: "0.85rem",
+              }}
+            >
+              <strong style={{ color: "#49364F", display: "block", marginBottom: "4px" }}>
+                Recipients ({contacts.length}):
+              </strong>
+              <div style={{ color: "#666" }}>
+                {contacts.map((c) => `${c.name} (${c.phone || c.phone_number})`).join(", ")}
+              </div>
+            </div>
+
+            {/* GPS Location status */}
+            <div
+              style={{
+                textAlign: "left",
+                marginBottom: "1.25rem",
+                backgroundColor: coordinates ? "#E8F5E9" : "#FFF3E0",
+                padding: "0.75rem 1rem",
+                borderRadius: "10px",
+                border: coordinates ? "1px solid #C8E6C9" : "1px solid #FFE0B2",
+                fontSize: "0.85rem",
+              }}
+            >
+              {coordinates ? (
+                <span style={{ color: "#2E7D32" }}>
+                  <strong>✓ Live GPS Attached:</strong> {coordinates.latitude.toFixed(5)},{" "}
+                  {coordinates.longitude.toFixed(5)}
+                </span>
+              ) : (
+                <span style={{ color: "#E65100" }}>
+                  <strong>⚠️ GPS Offline / Unavailable:</strong> Emergency SMS will still be sent
+                  safely without location coordinates.
+                </span>
+              )}
+            </div>
+
+            {/* Action buttons: Cancel vs Trigger */}
+            <div style={{ display: "flex", gap: "1rem", justifyContent: "center" }}>
+              <button
+                type="button"
+                ref={cancelButtonRef}
+                className="sos-btn"
+                onClick={cancelConfirm}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  backgroundColor: "#f5f5f5",
+                  border: "1px solid #ccc",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Cancel (Safe)
+              </button>
+              <button
+                type="button"
+                className="sos-btn"
+                onClick={handleTriggerSOS}
+                disabled={isTriggering}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  backgroundColor: "#D32F2F",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "8px",
+                  fontWeight: 700,
+                  cursor: isTriggering ? "wait" : "pointer",
+                }}
+              >
+                {isTriggering ? "Broadcasting..." : "Yes, Send Alert Now"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* No Contacts Modal */}
+      {showNoContactsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
           className="sos-dialog-overlay"
           style={{
             position: "fixed",
@@ -517,64 +834,53 @@ function SOS() {
               textAlign: "center",
             }}
           >
-            <div style={{ fontSize: "2.5rem", marginBottom: "0.5rem" }}>🚨</div>
-            <h2 id="confirm-title" style={{ color: "#B71C1C", marginBottom: "0.75rem", fontSize: "1.4rem" }}>
-              Confirm Emergency SOS Trigger
+            <div style={{ fontSize: "2.5rem", marginBottom: "0.5rem" }}>⚠️</div>
+            <h2 style={{ color: "#E65100", marginBottom: "0.75rem", fontSize: "1.35rem" }}>
+              No Emergency Contacts Found
             </h2>
-            <p style={{ color: "#555", fontSize: "0.95rem", lineHeight: 1.5, marginBottom: "1rem" }}>
-              Are you sure you want to trigger an Emergency SOS alert? This will immediately alert your{" "}
-              <strong>{contacts.length}</strong> emergency contact(s) with your GPS coordinates.
+            <p
+              style={{
+                color: "#555",
+                fontSize: "0.95rem",
+                lineHeight: 1.5,
+                marginBottom: "1.25rem",
+              }}
+            >
+              You haven't saved any emergency contacts yet. Please register at least one trusted
+              contact (family, friend, or guardian) so Sakhi Sahaya can dispatch emergency SMS
+              alerts.
             </p>
-            <div style={{ textAlign: "left", marginBottom: "1.25rem", backgroundColor: "#FFF3E0", padding: "0.75rem", borderRadius: "8px", border: "1px solid #FFE0B2" }}>
-              <label htmlFor="sos-email-input" style={{ fontSize: "0.82rem", fontWeight: 700, color: "#E65100", display: "block", marginBottom: "0.3rem" }}>
-                📧 Send Emergency Alert Email To:
-              </label>
-              <input
-                id="sos-email-input"
-                type="email"
-                value={customAlertEmail}
-                onChange={(e) => setCustomAlertEmail(e.target.value)}
-                placeholder="Enter destination email (e.g. family@gmail.com)"
-                style={{
-                  width: "100%",
-                  padding: "0.55rem 0.75rem",
-                  borderRadius: "6px",
-                  border: "1px solid #FFB74D",
-                  fontSize: "0.9rem",
-                  boxSizing: "border-box",
-                }}
-              />
-              <span style={{ fontSize: "0.72rem", color: "#666", display: "block", marginTop: "0.25rem" }}>
-                Your GPS coordinates and Google Maps link will be sent to this email address.
-              </span>
-            </div>
             <div style={{ display: "flex", gap: "1rem", justifyContent: "center" }}>
               <button
                 type="button"
                 ref={cancelButtonRef}
                 className="sos-btn"
-                onClick={cancelConfirm}
-                style={{ padding: "0.75rem 1.5rem", backgroundColor: "#f5f5f5", border: "1px solid #ccc", borderRadius: "8px", cursor: "pointer" }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="sos-btn"
-                onClick={handleTriggerSOS}
-                disabled={isTriggering}
+                onClick={() => setShowNoContactsModal(false)}
                 style={{
-                  padding: "0.75rem 1.5rem",
-                  backgroundColor: "#D32F2F",
-                  color: "#fff",
-                  border: "none",
+                  padding: "0.75rem 1.25rem",
+                  backgroundColor: "#f5f5f5",
+                  border: "1px solid #ccc",
                   borderRadius: "8px",
-                  fontWeight: 600,
-                  cursor: isTriggering ? "wait" : "pointer",
+                  cursor: "pointer",
                 }}
               >
-                {isTriggering ? "Broadcasting..." : "Yes, Trigger SOS"}
+                Close
               </button>
+              <Link
+                to="/emergency-contacts"
+                className="sos-btn"
+                style={{
+                  padding: "0.75rem 1.25rem",
+                  backgroundColor: "#E65100",
+                  color: "#fff",
+                  borderRadius: "8px",
+                  textDecoration: "none",
+                  fontWeight: 600,
+                  display: "inline-block",
+                }}
+              >
+                Add Contacts Now →
+              </Link>
             </div>
           </div>
         </div>

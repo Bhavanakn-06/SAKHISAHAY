@@ -658,6 +658,196 @@
   }
 }
 
+/* ---------- Dispatch Status Badges & Retry ---------- */
+
+.sos-no-contacts-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  background: #FFF3E0;
+  border: 2px solid #FF9800;
+  border-radius: 14px;
+  color: #E65100;
+}
+
+.sos-no-contacts-banner strong {
+  display: block;
+  font-size: 1.05rem;
+  margin-bottom: 4px;
+  color: #BF360C;
+}
+
+.sos-no-contacts-banner p {
+  margin: 0 0 10px;
+  font-size: 0.92rem;
+  color: #5D4037;
+}
+
+.sos-btn-add-contacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  background: #E65100;
+  color: #ffffff;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.88rem;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.sos-btn-add-contacts:hover {
+  background: #BF360C;
+  transform: translateY(-1px);
+}
+
+.sos-dispatch-card {
+  margin-top: 20px;
+  background: var(--sos-white);
+  border: 1px solid var(--sos-border);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--sos-shadow);
+}
+
+.sos-dispatch-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+  color: var(--sos-heading);
+}
+
+.sos-dispatch-summary {
+  font-size: 0.88rem;
+  color: var(--sos-text);
+  margin-bottom: 16px;
+}
+
+.sos-contact-status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sos-contact-status-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--sos-bg);
+  border-radius: 12px;
+  border-left: 4px solid var(--sos-lavender);
+}
+
+.sos-contact-status-item--failed {
+  border-left-color: #D32F2F;
+  background: #FFEBEE;
+}
+
+.sos-contact-status-item--delivered {
+  border-left-color: #2E7D32;
+  background: #E8F5E9;
+}
+
+.sos-contact-status-item--sent {
+  border-left-color: #1976D2;
+  background: #E3F2FD;
+}
+
+.sos-contact-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sos-contact-name {
+  font-weight: 700;
+  color: var(--sos-heading);
+  font-size: 0.95rem;
+}
+
+.sos-contact-phone {
+  font-size: 0.82rem;
+  color: #666;
+}
+
+.sos-contact-error {
+  font-size: 0.78rem;
+  color: #D32F2F;
+  font-weight: 500;
+}
+
+.sos-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.sos-status-badge--delivered {
+  background: #C8E6C9;
+  color: #1B5E20;
+}
+
+.sos-status-badge--sent {
+  background: #BBDEFB;
+  color: #0D47A1;
+}
+
+.sos-status-badge--sending {
+  background: #FFF9C4;
+  color: #F57F17;
+}
+
+.sos-status-badge--failed {
+  background: #FFCDD2;
+  color: #B71C1C;
+}
+
+.sos-retry-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sos-btn-retry {
+  background: #FF6F00;
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.sos-btn-retry:hover:not(:disabled) {
+  background: #E65100;
+  transform: translateY(-1px);
+}
+
+.sos-btn-retry:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {

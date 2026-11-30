@@ -70,11 +70,23 @@ function Login() {
     setServerError("");
 
     try {
-      await login(formData.email.trim(), formData.password);
+      await login(formData.email.trim().toLowerCase(), formData.password);
       const destination = location.state?.from?.pathname || "/dashboard";
       navigate(destination, { replace: true });
     } catch (err) {
-      setServerError(err.message || "Login failed. Please check your credentials.");
+      let msg = err.message || "Login failed. Please check your credentials.";
+      if (err.status === 401 || err.code === "INVALID_CREDENTIALS") {
+        msg = "Invalid email or password. Please try again.";
+      } else if (err.status === 403 && (err.code === "ACCOUNT_LOCKED" || err.message?.includes("locked"))) {
+        msg = err.message || "Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.";
+      } else if (err.status === 403 && err.code === "ACCOUNT_DISABLED") {
+        msg = "Account is disabled. Please contact support.";
+      } else if (err.status === 429) {
+        msg = "Too many login attempts. Please wait a minute before trying again.";
+      } else if (err.code === "NETWORK_ERROR" || err.status === 0) {
+        msg = err.message || "Unable to reach the server. Please verify your internet connection or ensure the backend is running.";
+      }
+      setServerError(msg);
       setIsSubmitting(false);
     }
   };
@@ -245,6 +257,46 @@ function Login() {
         <p className="auth-switch">
           New to SAKHISAHAY? <Link to="/register">Create an account</Link>
         </p>
+
+        <div
+          style={{
+            marginTop: "1.25rem",
+            padding: "0.75rem 1rem",
+            backgroundColor: "rgba(184, 165, 214, 0.15)",
+            border: "1px dashed var(--auth-rose, #c77d98)",
+            borderRadius: "12px",
+            fontSize: "0.82rem",
+            color: "var(--auth-plum, #49364f)",
+            textAlign: "center",
+          }}
+        >
+          <span style={{ fontWeight: 600 }}>Demo Credentials:</span>{" "}
+          <code>demo@sakhisahay.example</code> / <code>DemoPassword123!</code>
+          <button
+            type="button"
+            onClick={() => {
+              setFormData({
+                email: "demo@sakhisahay.example",
+                password: "DemoPassword123!",
+              });
+              setErrors({});
+              setServerError("");
+            }}
+            style={{
+              display: "block",
+              margin: "0.35rem auto 0",
+              background: "none",
+              border: "none",
+              color: "#c77d98",
+              fontWeight: 600,
+              cursor: "pointer",
+              textDecoration: "underline",
+              fontSize: "0.8rem",
+            }}
+          >
+            Auto-fill Demo Credentials
+          </button>
+        </div>
       </div>
 
       {/* Forgot Password Modal */}

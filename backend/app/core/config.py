@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 5
     ALLOWED_UPLOAD_TYPES: str = "image/png,image/jpeg,application/pdf"
 
+    # SMS & Emergency Messaging Gateway
+    SMS_PROVIDER: str = "mock"  # "mock" (default/demo), "fast2sms", "twilio", "msg91"
+    FAST2SMS_API_KEY: str = ""
+    FAST2SMS_ROUTE: str = "q"  # "q" for Quick SMS, "dlt" for DLT compliant route
+    MSG91_AUTH_KEY: str = ""
+    MSG91_SENDER_ID: str = ""
+    MSG91_DLT_TE_ID: str = ""
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_AUTH_TOKEN: str = ""
+    TWILIO_FROM_NUMBER: str = ""
+
     # Email
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587

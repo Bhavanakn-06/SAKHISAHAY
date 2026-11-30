@@ -17,6 +17,7 @@ from backend.app.repositories.user_repo import UserRepository
 from backend.app.services.auth_service import AuthService
 from backend.app.services.contact_service import ContactService
 from backend.app.services.location_service import LocationService
+from backend.app.services.messaging_service import MessagingService
 from backend.app.services.report_service import ReportService
 from backend.app.services.sos_service import SOSService
 from fastapi import Cookie, Depends, Request
@@ -71,12 +72,24 @@ def get_contact_service(
     return ContactService(contact_repo, audit_repo)
 
 
+def get_messaging_service() -> MessagingService:
+    return MessagingService()
+
+
 def get_sos_service(
     sos_repo: SOSRepository = Depends(get_sos_repo),
     contact_repo: ContactRepository = Depends(get_contact_repo),
     audit_repo: AuditRepository = Depends(get_audit_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    messaging_service: MessagingService = Depends(get_messaging_service),
 ) -> SOSService:
-    return SOSService(sos_repo, contact_repo, audit_repo)
+    return SOSService(
+        sos_repo,
+        contact_repo,
+        audit_repo,
+        user_repo=user_repo,
+        messaging_service=messaging_service,
+    )
 
 
 def get_location_service(

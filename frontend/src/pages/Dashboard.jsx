@@ -306,7 +306,17 @@ function SosSection({ activeSos }) {
       <p className="db-notice" role="note">
         <Icon name="info" size={20} />
         <span>
-          In an immediate life-threatening emergency in India, dial <strong>112</strong>.
+          In an immediate life-threatening emergency in India, dial{" "}
+          <a
+            href="tel:112"
+            style={{
+              color: "#C62828",
+              fontWeight: 700,
+              textDecoration: "underline",
+            }}
+          >
+            112 directly
+          </a>.
         </span>
       </p>
     </section>

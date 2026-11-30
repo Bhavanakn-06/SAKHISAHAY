@@ -26,6 +26,21 @@ class AppException(Exception):
         self.details = details or []
 
 
+class BadRequestException(AppException):
+    def __init__(
+        self,
+        message: str = "Bad request",
+        code: str = "BAD_REQUEST",
+        details: list[dict[str, Any]] | None = None,
+    ):
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            details=details,
+        )
+
+
 class NotFoundException(AppException):
     def __init__(
         self,
